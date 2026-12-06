@@ -1,0 +1,9 @@
+{
+  "name": "verdict",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Le meilleur produit selon les avis clients, sans IA.",
+  "engines": { "node": ">=18" },
+  "scripts": { "dev": "netlify dev" }
+}
