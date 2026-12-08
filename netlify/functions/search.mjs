@@ -1,7 +1,7 @@
 // Fonction Netlify : GET /api/search?q=...&min=...&max=...&gl=fr&hl=fr
 // 1) Google Shopping (via SerpApi) → liste de produits ; 2) choix du meilleur par note pondérée ;
 // 3) fiche détaillée (vendeurs, prix, avis) ; 4) analyse des avis sans IA.
-import { rankCandidates, analyzeReviews, ratingSplit } from '../lib/analyze.mjs';
+import { rankCandidates, analyzeReviews, ratingSplit, parseQuery } from '../lib/analyze.mjs';
 import { DEMO_SHOPPING, DEMO_PRODUCT } from '../lib/demo.mjs';
 
 const MARKETS = { fr: 'EUR', es: 'EUR', be: 'EUR', ch: 'CHF', ca: 'CAD', us: 'USD', gb: 'GBP', ma: 'MAD' };
@@ -29,7 +29,11 @@ const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); retu
 export default async (req) => {
   const u = new URL(req.url);
   const q = (u.searchParams.get('q') || '').trim().slice(0, 120);
-  const min = num(u.searchParams.get('min')), max = num(u.searchParams.get('max'));
+  const parsed = parseQuery(q);
+  // Budget : les champs de prix priment ; sinon on reprend celui écrit dans la recherche (« moins de 300 € »).
+  let min = num(u.searchParams.get('min')), max = num(u.searchParams.get('max'));
+  if (min == null && parsed.min != null) min = parsed.min;
+  if (max == null && parsed.max != null) max = parsed.max;
   const gl = MARKETS[u.searchParams.get('gl')] ? u.searchParams.get('gl') : 'fr';
   const hl = LANGS.includes(u.searchParams.get('hl')) ? u.searchParams.get('hl') : 'fr';
   if (!q) return json({ error: 'empty_query' }, 400);
@@ -42,7 +46,7 @@ export default async (req) => {
     let items;
     if (demo) items = DEMO_SHOPPING;
     else {
-      const p = { engine: 'google_shopping', q, gl, hl };
+      const p = { engine: 'google_shopping', q: parsed.clean || q, gl, hl };
       if (min != null) p.min_price = String(min);
       if (max != null) p.max_price = String(max);
       const d = await serp(p, key);
@@ -50,7 +54,7 @@ export default async (req) => {
     }
 
     // 2. Classement (note bayésienne) en respectant la fourchette de prix
-    const ranked = rankCandidates(items, min, max);
+    const ranked = rankCandidates(items, min, max, parsed.words);
     if (!ranked.length) return json({ error: 'no_result', demo }, 404);
     const best = ranked[0];
 
@@ -76,12 +80,13 @@ export default async (req) => {
     const insights = (Array.isArray(prod.top_insights) ? prod.top_insights : []).map(i => i.title).filter(Boolean).slice(0, 4);
 
     return json({
-      demo, query: q, currency: MARKETS[gl], gl, priceFilter: min != null || max != null ? { min, max } : null,
+      demo, query: q, keywords: parsed.words, currency: MARKETS[gl], gl, priceFilter: min != null || max != null ? { min, max } : null,
       product: {
         title: prod.title || best.title, brand: prod.brand || '', rating: +(prod.rating ?? best.rating) || null,
         reviews: +(prod.reviews ?? best.reviews) || 0, thumbnail: /^https:\/\//.test(best.thumbnail || '') ? best.thumbnail : '',
-        score: Math.round(best.score * 100) / 100
+        score: Math.round(best.score * 100) / 100, match: Math.round(best.rel * 100)
       },
+      exact: best.rel >= (parsed.words.length <= 2 ? 1 : 0.66),
       runnerUp: ranked[1] ? { title: ranked[1].title, score: Math.round(ranked[1].score * 100) / 100 } : null,
       candidates: ranked.length,
       split: ratingSplit(prod.ratings),
