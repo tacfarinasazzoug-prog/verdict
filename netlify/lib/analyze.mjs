@@ -68,7 +68,12 @@ const UNIT = '(?![\\s]*(?:w|kw|g|kg|ml|cl|l|mah|go|gb|to|tb|cm|mm|m|km|h|hz|pouc
 const NUMS = '(\\d+(?:[.,]\\d+)?)';
 const CUR = '\\s*(?:€|euros?|eur|\\$|dollars?|£|chf|dh|mad)?';
 
-const stem = w => (w.length > 4 ? w.replace(/(es|s|x)$/, '') : w);
+const stem = w => (w.length > 4 ? w.replace(/(euses|euse|eux)$/, 'eu').replace(/(ives|ive|ifs|if)$/, 'if').replace(/(es|s|x|e)$/, '') : w);
+// Quelques équivalents courants : un mot de la recherche est trouvé si l'un de ses équivalents est dans la fiche.
+const SYN = { cafetiere: ['machine a cafe', 'expresso', 'espresso', 'coffee'], grain: ['broyeur', 'grains', 'bean'], tele: ['tv', 'television', 'televiseur'], tv: ['television', 'televiseur', 'tele'],
+  televiseur: ['tv', 'television'], frigo: ['refrigerateur', 'frigidaire'], refrigerateur: ['frigo'], ordi: ['ordinateur', 'pc', 'laptop'], pc: ['ordinateur', 'laptop'], laptop: ['ordinateur portable', 'pc portable'],
+  ecouteur: ['earbuds', 'intra', 'oreillette'], casque: ['headphones', 'headset'], telephone: ['smartphone', 'mobile'], smartphone: ['telephone', 'mobile'], velo: ['bike', 'vtt', 'vae'],
+  silencieu: ['silence', 'quiet', 'faible bruit', 'db'], 'sans': ['wireless'], fil: ['wireless', 'bluetooth'], enfant: ['kids', 'junior', 'enfants'], chien: ['dog', 'canin'], chat: ['cat', 'felin'] };
 const toks = t => norm(t).replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
 
 // Lit la recherche comme une petite description : mots importants + budget éventuel (« moins de 300 € », « entre 100 et 200 »).
@@ -94,7 +99,11 @@ export function relevance(item, words) {
     const weight = /\d/.test(w) ? 2 : 1; total += weight;
     let ok;
     if (/\d/.test(w)) ok = set.has(w) || glued.includes(w);          // référence ou chiffre : correspondance exacte (« s23 », « 128go »)
-    else { const s = stem(w); ok = hay.some(h => h.startsWith(s) || stem(h) === s) || joined.includes(' ' + w + ' '); }
+    else {
+      const s = stem(w);
+      ok = hay.some(h => h.startsWith(s) || stem(h) === s) || joined.includes(' ' + w + ' ')
+        || (SYN[s] || SYN[w] || []).some(x => joined.includes(' ' + x) || hay.some(h => stem(h) === stem(x)));
+    }
     if (ok) got += weight;
   }
   return got / total;
@@ -114,7 +123,13 @@ export function rankCandidates(items, min, max, words = []) {
   const need = words.length <= 2 ? 1 : 0.66;
   let keep = pool.filter(p => p.rel >= need && !p.acc);
   if (!keep.length) keep = pool.filter(p => p.rel >= need);
-  if (!keep.length) { const best = Math.max(...pool.map(p => p.rel)); keep = best > 0 ? pool.filter(p => p.rel === best) : pool; }
+  if (!keep.length) {
+    // Rien ne correspond assez : on garde les plus proches, dans l'ordre de pertinence de Google plutôt que par la seule note.
+    const best = Math.max(...pool.map(p => p.rel));
+    keep = (best > 0 ? pool.filter(p => p.rel === best) : pool).sort((a, b) => a.pos - b.pos).slice(0, 5);
+    return keep.map((p, i) => ({ ...p, score: bayes(p.rating, p.reviews) * (0.75 + 0.25 * p.rel) - i * 0.15 })).sort((a, b) => b.score - a.score)
+      .filter((p, i, arr) => arr.findIndex(o => toks(o.title).join(' ') === toks(p.title).join(' ')) === i);
+  }
   return keep
     .map(p => ({ ...p, score: bayes(p.rating, p.reviews) * (0.75 + 0.25 * p.rel) - Math.min(p.pos, 40) * 0.002 }))
     .sort((a, b) => b.score - a.score)
