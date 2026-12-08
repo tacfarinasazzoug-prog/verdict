@@ -23,6 +23,8 @@ async function serp(params, key) {
   const url = 'https://serpapi.com/search.json?' + new URLSearchParams({ ...params, api_key: key });
   const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
   const d = await r.json().catch(() => ({}));
+  // « Google hasn't returned any results » n'est pas une panne : simplement aucun produit (ex. fourchette de prix vide).
+  if (d.error && /returned any results|no results/i.test(d.error)) return {};
   if (!r.ok || d.error) throw Object.assign(new Error(d.error || 'HTTP ' + r.status), { status: r.status });
   return d;
 }
