@@ -75,8 +75,8 @@ select{appearance:none;-webkit-appearance:none;background:var(--glass) url("data
 .searched .hero{padding-top:26px;padding-bottom:18px}
 .orb{width:clamp(70px,12vw,96px);aspect-ratio:1;margin:0 auto 18px;border-radius:50%;
   background:radial-gradient(circle at 32% 28%,#fff 0 12%,transparent 40%),conic-gradient(from 200deg,var(--lilac),var(--peach),var(--mint),var(--sky),var(--lilac));
-  box-shadow:0 20px 50px -10px rgba(111,99,255,.45),inset 0 -8px 20px rgba(111,99,255,.25);animation:float 6s ease-in-out infinite}
-@keyframes float{50%{transform:translateY(-8px)}}
+  box-shadow:0 20px 50px -10px rgba(111,99,255,.45),inset 0 -8px 20px rgba(111,99,255,.25);animation:float 2.4s cubic-bezier(.45,0,.55,1) infinite}
+@keyframes float{0%,100%{transform:translateY(0) scale(1.04,.96)}12%{transform:translateY(-3px) scale(1,1)}50%{transform:translateY(-16px) scale(.98,1.02)}88%{transform:translateY(-3px) scale(1,1)}}
 .logo{font-size:clamp(44px,9vw,84px);font-weight:300;letter-spacing:-.03em}
 .logo b{font-weight:600;background:linear-gradient(90deg,var(--acc),#e48ca0);-webkit-background-clip:text;background-clip:text;color:transparent}
 .searched .orb,.searched .logo{display:none}
