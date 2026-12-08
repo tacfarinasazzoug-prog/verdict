@@ -51,6 +51,8 @@ export default async (req) => {
       if (max != null) p.max_price = String(max);
       const d = await serp(p, key);
       // Google range parfois les produits par catégories (ex. « iPhone ») : on les récupère toutes.
+      if (u.searchParams.get('debug') === '1') return json({ keys: Object.keys(d), sent: p.q,
+        titles: Object.fromEntries(Object.entries(d).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.slice(0, 8).map(x => x && (x.title || (x.shopping_results ? '[' + x.shopping_results.length + ' items] ' + (x.title || '') : '')))])) });
       items = [...(d.shopping_results || []), ...(d.inline_shopping_results || []), ...(d.featured_shopping_results || []),
         ...(d.categorized_shopping_results || []).flatMap(c => c.shopping_results || c.products || [])];
     }
