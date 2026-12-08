@@ -2,6 +2,7 @@
 // zgh = tamazight standard (Maroc), écrit en tifinagh — à faire relire par un locuteur natif.
 window.I18N = {
   fr: {
+    partial: "Aucun produit ne reprend tous les mots de votre recherche : voici le plus proche. Essayez une description plus courte ou d'autres mots.",
     name: 'Français', locale: 'fr-FR', hl: 'fr', gl: 'fr',
     tag: 'Tapez un produit. On lit les avis des sites de vente et on vous dit lequel acheter.',
     ph: 'ex. aspirateur robot, casque bluetooth…', go: 'Chercher', aria: 'Produit recherché',
@@ -35,6 +36,7 @@ window.I18N = {
   },
 
   en: {
+    partial: 'No product matches every word of your search: here is the closest one. Try a shorter description or other words.',
     name: 'English', locale: 'en-GB', hl: 'en', gl: 'gb',
     tag: 'Type a product. We read the reviews from online shops and tell you which one to buy.',
     ph: 'e.g. robot vacuum, bluetooth headphones…', go: 'Search', aria: 'Product to search',
@@ -68,6 +70,7 @@ window.I18N = {
   },
 
   es: {
+    partial: 'Ningún producto coincide con todas las palabras de su búsqueda: este es el más cercano. Pruebe una descripción más corta u otras palabras.',
     name: 'Español', locale: 'es-ES', hl: 'es', gl: 'es',
     tag: 'Escribe un producto. Leemos las opiniones de las tiendas online y te decimos cuál comprar.',
     ph: 'p. ej. robot aspirador, auriculares bluetooth…', go: 'Buscar', aria: 'Producto buscado',

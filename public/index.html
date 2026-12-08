@@ -288,6 +288,7 @@ function render(d) {
   const negs = an.negatives, mx = Math.max(1, ...negs.map(n => n.count));
   const img = safeUrl(P.thumbnail);
   $('out').innerHTML = `
+  ${d.exact === false ? `<p class="note warn" style="margin-top:8px">${esc(t.partial || I18N.en.partial)}</p>` : ''}
   <p class="note${d.demo ? ' warn' : ''}" style="margin-top:8px">${esc(d.demo ? t.demo : t.live(an.analysed))}</p>
 
   <article class="panel win${img ? '' : ' noimg'}">
