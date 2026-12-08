@@ -50,7 +50,9 @@ export default async (req) => {
       if (min != null) p.min_price = String(min);
       if (max != null) p.max_price = String(max);
       const d = await serp(p, key);
-      items = [...(d.shopping_results || []), ...(d.inline_shopping_results || [])];
+      // Google range parfois les produits par catégories (ex. « iPhone ») : on les récupère toutes.
+      items = [...(d.shopping_results || []), ...(d.inline_shopping_results || []), ...(d.featured_shopping_results || []),
+        ...(d.categorized_shopping_results || []).flatMap(c => c.shopping_results || c.products || [])];
     }
 
     // 2. Classement (note bayésienne) en respectant la fourchette de prix
