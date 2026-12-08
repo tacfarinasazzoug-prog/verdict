@@ -74,7 +74,8 @@ const SYN = { cafetiere: ['machine a cafe', 'expresso', 'espresso', 'coffee'], g
   televiseur: ['tv', 'television'], frigo: ['refrigerateur', 'frigidaire'], refrigerateur: ['frigo'], ordi: ['ordinateur', 'pc', 'laptop'], pc: ['ordinateur', 'laptop'], laptop: ['ordinateur portable', 'pc portable'],
   ecouteur: ['earbuds', 'intra', 'oreillette'], casque: ['headphones', 'headset'], telephone: ['smartphone', 'mobile'], smartphone: ['telephone', 'mobile'], velo: ['bike', 'vtt', 'vae'],
   silencieu: ['silence', 'quiet', 'faible bruit', 'db'], 'sans': ['wireless'], fil: ['wireless', 'bluetooth'], enfant: ['kids', 'junior', 'enfants'], chien: ['dog', 'canin'], chat: ['cat', 'felin'] };
-const toks = t => norm(t).replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
+// « I-Phone », « i phone », « Wi-Fi » : les mots coupés par un tiret ou une lettre isolée sont recollés (« iphone », « wifi »).
+const toks = t => norm(t).replace(/([a-z0-9])[-‐–]+(?=[a-z0-9])/g, '$1').replace(/\b([bcf-km-np-xz])\s+(?=[a-z]{3,})/g, '$1').replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
 
 // Lit la recherche comme une petite description : mots importants + budget éventuel (« moins de 300 € », « entre 100 et 200 »).
 export function parseQuery(q) {
@@ -126,7 +127,8 @@ export function rankCandidates(items, min, max, words = []) {
   if (!keep.length) {
     // Rien ne correspond assez : on garde les plus proches, dans l'ordre de pertinence de Google plutôt que par la seule note.
     const best = Math.max(...pool.map(p => p.rel));
-    keep = (best > 0 ? pool.filter(p => p.rel === best) : pool).sort((a, b) => a.pos - b.pos).slice(0, 5);
+    if (best === 0) return [];                       // aucun mot retrouvé : mieux vaut « aucun résultat » qu'un produit hors sujet
+    keep = pool.filter(p => p.rel === best).sort((a, b) => a.pos - b.pos).slice(0, 5);
     return keep.map((p, i) => ({ ...p, score: bayes(p.rating, p.reviews) * (0.75 + 0.25 * p.rel) - i * 0.15 })).sort((a, b) => b.score - a.score)
       .filter((p, i, arr) => arr.findIndex(o => toks(o.title).join(' ') === toks(p.title).join(' ')) === i);
   }
