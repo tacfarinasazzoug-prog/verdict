@@ -117,7 +117,9 @@ export function rankCandidates(items, min, max, words = []) {
   if (!keep.length) { const best = Math.max(...pool.map(p => p.rel)); keep = best > 0 ? pool.filter(p => p.rel === best) : pool; }
   return keep
     .map(p => ({ ...p, score: bayes(p.rating, p.reviews) * (0.75 + 0.25 * p.rel) - Math.min(p.pos, 40) * 0.002 }))
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => b.score - a.score)
+    // Un même produit proposé par plusieurs vendeurs n'apparaît qu'une fois.
+    .filter((p, i, arr) => arr.findIndex(o => toks(o.title).join(' ') === toks(p.title).join(' ')) === i);
 }
 
 export function analyzeReviews(reviews) {
