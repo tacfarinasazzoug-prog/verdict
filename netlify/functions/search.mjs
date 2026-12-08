@@ -6,6 +6,9 @@ import { DEMO_SHOPPING, DEMO_PRODUCT } from '../lib/demo.mjs';
 
 const MARKETS = { fr: 'EUR', es: 'EUR', be: 'EUR', ch: 'CHF', ca: 'CAD', us: 'USD', gb: 'GBP', ma: 'MAD' };
 const LANGS = ['fr', 'en', 'es'];
+// Noms de gamme → marque, pour reformuler une recherche que Google comprend mal.
+const BRANDS = { iphone: 'apple', ipad: 'apple', macbook: 'apple', imac: 'apple', airpods: 'apple', applewatch: 'apple', galaxy: 'samsung', pixel: 'google',
+  playstation: 'sony', ps5: 'sony', xbox: 'microsoft', surface: 'microsoft', thermomix: 'vorwerk', roomba: 'irobot', kindle: 'amazon', echo: 'amazon', nespresso: 'nespresso', dyson: 'dyson' };
 
 const json = (body, status = 200, cache = false) => new Response(JSON.stringify(body), {
   status,
@@ -46,15 +49,26 @@ export default async (req) => {
     let items;
     if (demo) items = DEMO_SHOPPING;
     else {
-      const p = { engine: 'google_shopping', q: parsed.clean || q, gl, hl };
-      if (min != null) p.min_price = String(min);
-      if (max != null) p.max_price = String(max);
-      const d = await serp(p, key);
-      // Google range parfois les produits par catégories (ex. « iPhone ») : on les récupère toutes.
-      if (u.searchParams.get('debug') === '1') return json({ keys: Object.keys(d), sent: p.q,
-        titles: Object.fromEntries(Object.entries(d).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.slice(0, 8).map(x => x && (x.title || (x.shopping_results ? '[' + x.shopping_results.length + ' items] ' + (x.title || '') : '')))])) });
-      items = [...(d.shopping_results || []), ...(d.inline_shopping_results || []), ...(d.featured_shopping_results || []),
+      const base = { engine: 'google_shopping', gl, hl };
+      if (min != null) base.min_price = String(min);
+      if (max != null) base.max_price = String(max);
+      const collect = d => [...(d.shopping_results || []), ...(d.inline_shopping_results || []), ...(d.featured_shopping_results || []),
         ...(d.categorized_shopping_results || []).flatMap(c => c.shopping_results || c.products || [])];
+      // Si Google ne renvoie rien qui corresponde (ex. « iphone » seul → autres smartphones), on reformule :
+      // marque ajoutée devant un nom de gamme connu, puis expression exacte entre guillemets.
+      const clean = parsed.clean || q;
+      const tries = [clean];
+      const brand = parsed.words.map(w => BRANDS[w]).find(b => b && !parsed.words.includes(b));
+      if (brand) tries.push(brand + ' ' + clean);
+      if (parsed.words.length) tries.push('"' + clean + '"');
+      const dbg = [];
+      for (const t of tries) {
+        const d = await serp({ ...base, q: t }, key);
+        items = collect(d);
+        dbg.push({ sent: t, titles: items.slice(0, 6).map(x => x.title) });
+        if (rankCandidates(items, min, max, parsed.words).some(p => p.rel >= (parsed.words.length <= 2 ? 1 : 0.66))) break;
+      }
+      if (u.searchParams.get('debug') === '1') return json({ dbg });
     }
 
     // 2. Classement (note bayésienne) en respectant la fourchette de prix
