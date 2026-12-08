@@ -57,10 +57,66 @@ export function inRange(price, min, max) {
   return (min == null || price >= min) && (max == null || price <= max);
 }
 
-export function rankCandidates(items, min, max) {
-  return items
+// ——— Pertinence par rapport à la recherche ———
+// Mots vides FR / EN / ES : ignorés pour juger si un produit correspond à la recherche.
+const STOP = new Set(('le la les un une des de du d l au aux a et ou en sur dans par pour avec qui que quoi ce cet cette ces mon ma mes je j cherche recherche veux voudrais aimerais besoin bon bonne bons bonnes meilleur meilleure meilleurs top produit modele marque pas cher prix bon marche abordable ' +
+  'the an of to in on for with and or my i need want looking best good cheap product price affordable ' +
+  'el los las una unos unas del para con y o mi busco quiero necesito mejor bueno buena barato precio').split(' '));
+// Mots qui signalent un accessoire ou une pièce détachée plutôt que le produit lui-même.
+const ACCESSORY = ['compatible', 'remplacement', 'rechange', 'accessoire', 'coque', 'housse', 'etui', 'protection ecran', 'film protecteur', 'verre trempe', 'support ', 'cable', 'chargeur', 'adaptateur', 'piece', 'kit de', 'lot de', 'filtre', 'brosse', 'sac ', 'sacs ', 'recharge', 'cartouche', 'replacement', 'spare', 'case', 'cover', 'screen protector', 'charger', 'adapter', 'repuesto', 'funda', 'cargador'];
+const UNIT = '(?![\\s]*(?:w|kw|g|kg|ml|cl|l|mah|go|gb|to|tb|cm|mm|m|km|h|hz|pouces?|"|v)\\b)';
+const NUMS = '(\\d+(?:[.,]\\d+)?)';
+const CUR = '\\s*(?:€|euros?|eur|\\$|dollars?|£|chf|dh|mad)?';
+
+const stem = w => (w.length > 4 ? w.replace(/(es|s|x)$/, '') : w);
+const toks = t => norm(t).replace(/[^a-z0-9]+/g, ' ').split(' ').filter(Boolean);
+
+// Lit la recherche comme une petite description : mots importants + budget éventuel (« moins de 300 € », « entre 100 et 200 »).
+export function parseQuery(q) {
+  let text = ' ' + norm(q) + ' ', min = null, max = null;
+  const take = (re, fn) => { text = text.replace(re, (...m) => { fn(m); return ' '; }); };
+  const n = v => parseFloat(String(v).replace(',', '.'));
+  take(new RegExp('(?:entre|between|de|from)\\s+' + NUMS + CUR + '\\s*(?:et|and|a|-|to|y)\\s*' + NUMS + CUR + UNIT, 'g'), m => { min = n(m[1]); max = n(m[2]); });
+  take(new RegExp("(?:moins de|max(?:imum)?|jusqu'?a|pas plus de|budget(?: de)?(?: max(?:imum)?)?|under|below|less than|up to|menos de|hasta|<)\\s*" + NUMS + CUR + UNIT, 'g'), m => { max = n(m[1]); });
+  take(new RegExp("(?:plus de|min(?:imum)?|a partir de|au moins|over|above|more than|from|mas de|desde|>)\\s*" + NUMS + CUR + UNIT, 'g'), m => { min = n(m[1]); });
+  take(new RegExp(NUMS + '\\s*(?:€|euros?|eur|\\$|£)(?:\\s*max(?:imum)?)?', 'g'), m => { if (max == null) max = n(m[1]); });
+  const words = toks(text).filter(w => !STOP.has(w) && (w.length > 1 || /\d/.test(w)));
+  return { words: [...new Set(words)], min, max, clean: words.join(' ') };
+}
+
+// Part des mots de la recherche retrouvés dans le titre, l'extrait et les caractéristiques du produit.
+export function relevance(item, words) {
+  if (!words.length) return 1;
+  const hay = toks([item.title, item.snippet, item.product_description, ...(Array.isArray(item.extensions) ? item.extensions : [])].filter(Boolean).join(' '));
+  const set = new Set(hay), joined = ' ' + hay.join(' ') + ' ', glued = hay.join('');
+  let got = 0, total = 0;
+  for (const w of words) {
+    const weight = /\d/.test(w) ? 2 : 1; total += weight;
+    let ok;
+    if (/\d/.test(w)) ok = set.has(w) || glued.includes(w);          // référence ou chiffre : correspondance exacte (« s23 », « 128go »)
+    else { const s = stem(w); ok = hay.some(h => h.startsWith(s) || stem(h) === s) || joined.includes(' ' + w + ' '); }
+    if (ok) got += weight;
+  }
+  return got / total;
+}
+
+const isAccessory = (item, words) => {
+  const t = ' ' + toks(item.title).join(' ') + ' ';
+  return ACCESSORY.some(a => t.includes(' ' + a) && !words.some(w => a.trim().startsWith(stem(w))));
+};
+
+export function rankCandidates(items, min, max, words = []) {
+  const pool = items
     .filter(p => p && p.title && inRange(p.extracted_price, min, max))
-    .map(p => ({ ...p, score: bayes(p.rating, p.reviews) }))
+    .map((p, i) => ({ ...p, rel: relevance(p, words), acc: isAccessory(p, words), pos: Number.isFinite(+p.position) ? +p.position : i + 1 }));
+  if (!pool.length) return [];
+  // Seuil : tous les mots pour une recherche courte, au moins 2/3 pour une description plus longue.
+  const need = words.length <= 2 ? 1 : 0.66;
+  let keep = pool.filter(p => p.rel >= need && !p.acc);
+  if (!keep.length) keep = pool.filter(p => p.rel >= need);
+  if (!keep.length) { const best = Math.max(...pool.map(p => p.rel)); keep = best > 0 ? pool.filter(p => p.rel === best) : pool; }
+  return keep
+    .map(p => ({ ...p, score: bayes(p.rating, p.reviews) * (0.75 + 0.25 * p.rel) - Math.min(p.pos, 40) * 0.002 }))
     .sort((a, b) => b.score - a.score);
 }
 
